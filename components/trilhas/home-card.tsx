@@ -2,12 +2,17 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getTrails, getUserStats } from "@/lib/trilhas";
 import { Bar } from "./celebration";
+import { daysUntil, PRESETS } from "@/lib/trilhas/especiais";
+import { dayKey } from "@/lib/trilhas/plan";
 
 /** Cartão da tela inicial: trilha ativa e atalho para a leitura do dia. */
 export async function TrailHomeCard() {
   const me = await requireUser();
   const [trails, stats] = await Promise.all([getTrails(me.id), getUserStats(me.id)]);
   const t = trails.find((x) => x.status === "ativa");
+  const today = dayKey(new Date());
+  // trilhas especiais com prova futura: atalho direto na tela inicial
+  const specials = PRESETS.filter((p) => p.examDate >= today).map((p) => ({ p, trail: trails.find((x) => x.preset === p.slug) }));
   return (
     <div className="rounded-3xl border border-line bg-surface p-5">
       <h2 className="font-semibold flex items-center justify-between gap-2">
@@ -40,6 +45,24 @@ export async function TrailHomeCard() {
           </Link>
         </>
       )}
+      {specials
+        .filter((s) => !s.trail || s.trail.id !== t?.id)
+        .map(({ p, trail }) => {
+          const left = daysUntil(p.examDate, today);
+          return (
+            <Link
+              key={p.slug}
+              href={trail ? `/trilhas/${trail.id}` : "/trilhas"}
+              className="mt-4 block rounded-2xl border border-[color-mix(in_srgb,var(--gold)_55%,transparent)] bg-[var(--prazo-bg)]/50 px-4 py-3 hover:brightness-[1.02] transition"
+            >
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--warn)]">
+                Trilha especial · {left === 0 ? "prova hoje" : `prova em ${left} ${left === 1 ? "dia" : "dias"}`}
+              </span>
+              <span className="mt-0.5 block text-sm font-medium leading-snug">{p.title}</span>
+              <span className="mt-1 block text-xs text-accent font-medium">{trail ? "Abrir minha trilha →" : "Ver e começar →"}</span>
+            </Link>
+          );
+        })}
     </div>
   );
 }
