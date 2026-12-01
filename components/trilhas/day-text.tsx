@@ -6,7 +6,27 @@ import type { buildMatcher } from "@/lib/text/terms";
 const STRUCT = new Set(["parte", "livro", "titulo", "subtitulo", "capitulo", "secao", "subsecao"]);
 
 /** Texto do trecho do dia (mesmo visual do leitor da lei, sem as camadas de edição). */
-export function DayText({ nodes, matcher, slug }: { nodes: NodeRow[]; matcher: ReturnType<typeof buildMatcher>; slug: string }) {
+export type ArticleMark = "destaque" | "edital";
+
+const MARK_INFO: Record<ArticleMark, { label: string; title: string; cls: string }> = {
+  destaque: { label: "★ destaque", title: "Artigo destacado como de maior incidência no seu material comentado", cls: "bg-[var(--prazo-bg)] text-[var(--warn)] ring-[color-mix(in_srgb,var(--gold)_55%,transparent)]" },
+  edital: { label: "citado no edital", title: "Dispositivo citado nominalmente no edital", cls: "bg-accent-soft text-accent ring-accent/30" },
+};
+
+export function MarkChips({ marks }: { marks?: ArticleMark[] }) {
+  if (!marks?.length) return null;
+  return (
+    <>
+      {marks.map((m) => (
+        <span key={m} title={MARK_INFO[m].title} className={`ml-1.5 align-middle inline-block rounded-full px-2 py-px font-sans text-[10px] font-semibold tracking-wide ring-1 ${MARK_INFO[m].cls}`}>
+          {MARK_INFO[m].label}
+        </span>
+      ))}
+    </>
+  );
+}
+
+export function DayText({ nodes, matcher, slug, marks }: { nodes: NodeRow[]; matcher: ReturnType<typeof buildMatcher>; slug: string; marks?: Map<string, ArticleMark[]> }) {
   let seen = new Set<string>();
   return (
     <>
@@ -40,7 +60,8 @@ export function DayText({ nodes, matcher, slug }: { nodes: NodeRow[]; matcher: R
               <Link href={`/lei/${slug}#${n.anchor}`} className="rotulo hover:text-accent" title="Abrir na lei completa">
                 {n.kind === "pena" ? "Pena –" : n.kind === "inciso" ? `${n.label} –` : n.label}
               </Link>
-            )}{" "}
+            )}
+            {n.kind === "artigo" && n.article_key ? <MarkChips marks={marks?.get(n.article_key)} /> : null}{" "}
             {n.revoked && !n.text ? <span className="italic">(revogado)</span> : <LawText text={n.text} matcher={matcher} seen={seen} />}
             {notes}
           </p>

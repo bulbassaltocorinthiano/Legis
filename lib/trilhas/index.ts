@@ -4,6 +4,7 @@ import { ensureReady } from "../bootstrap";
 import { getNodes, type NodeRow } from "../data";
 import { countWords, PACES, planTrail, streaks, TZ, type DayKind, type Pace, type PlanArticle, type Segment } from "./plan";
 import { buildQuiz, gradeQuiz, type Question, type QuizSource } from "./quiz";
+import { buildPresetDays, getPreset, presetNormKeys, type PresetNorm } from "./especiais";
 
 export { TZ };
 const BLOCK_KINDS = new Set(["parte", "livro", "titulo", "subtitulo", "capitulo"]);
@@ -26,6 +27,8 @@ export interface Trail {
   done_words: number;
   next_day: number | null;
   norms: string; // apelidos/títulos separados por " · "
+  preset: string | null; // trilha especial (ex.: "cgu-affc-2026")
+  exam_date: string | null;
 }
 
 export interface TrailDay {
@@ -38,6 +41,8 @@ export interface TrailDay {
   articles: number;
   est_minutes: number;
   completed_at: string | null;
+  title: string | null;
+  target_date: string | null;
 }
 
 // ---------- normas disponíveis para montar trilhas ----------
@@ -116,10 +121,54 @@ export async function createTrail(userId: number, input: { title: string; minute
   });
 }
 
+// ---------- trilhas especiais ----------
+
+/** Trilha ativa ou concluída do usuário criada a partir de um roteiro especial, se houver. */
+export async function findPresetTrail(userId: number, slug: string) {
+  await ensureReady();
+  return one<{ id: number }>(`SELECT id FROM reading_trails WHERE user_id = $1 AND preset = $2 ORDER BY created_at DESC LIMIT 1`, [userId, slug]);
+}
+
+/** Cria a trilha a partir do roteiro especial (os trechos de cada dia já vêm definidos). */
+export async function createPresetTrail(userId: number, slug: string) {
+  await ensureReady();
+  const preset = getPreset(slug);
+  if (!preset) throw new Error("Roteiro especial não encontrado.");
+  const keys = presetNormKeys(preset);
+  const rows = await q<{ id: number; key: string }>(`SELECT id, key FROM norms WHERE key = ANY($1::text[]) AND status = 'ok'`, [keys]);
+  const norms = new Map<string, PresetNorm>();
+  for (const r of rows) norms.set(r.key, { normId: r.id, articles: articlesFromNodes(await getNodes(r.id)) });
+  const wpm = PACES[preset.pace].wpm;
+  const { days, missing } = buildPresetDays(preset, norms, wpm);
+  if (missing.length) console.warn(`[trilha ${slug}] trechos indisponíveis:`, missing.join(", "));
+  if (!days.some((d) => d.segments.length)) throw new Error("As normas deste roteiro ainda não foram carregadas no Legis.");
+  const minutes = Math.round(days.filter((d) => d.kind === "leitura").reduce((a, d) => a + d.est_minutes, 0) / Math.max(1, days.filter((d) => d.kind === "leitura").length));
+
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [t] = await tx.query<{ id: number }>(
+      `INSERT INTO reading_trails(user_id, title, minutes_per_day, words_per_minute, pace, review_every, weekly_quiz, preset, exam_date)
+       VALUES ($1,$2,$3,$4,$5,0,true,$6,$7::date) RETURNING id`,
+      [userId, preset.title, minutes, wpm, preset.pace, preset.slug, preset.examDate],
+    );
+    const ids = keys.map((k) => rows.find((r) => r.key === k)?.id).filter((x): x is number => x !== undefined);
+    for (let i = 0; i < ids.length; i++) await tx.query(`INSERT INTO trail_norms(trail_id, norm_id, position) VALUES ($1,$2,$3)`, [t.id, ids[i], i]);
+    for (let i = 0; i < days.length; i++) {
+      const d = days[i];
+      await tx.query(
+        `INSERT INTO trail_days(trail_id, day_no, kind, segments, review_of, words, articles, est_minutes, title, target_date)
+         VALUES ($1,$2,$3,$4::text::jsonb,$5::text::jsonb,$6,$7,$8,$9,$10::date)`,
+        [t.id, i + 1, d.kind, JSON.stringify(d.segments), JSON.stringify(d.review_of ?? []), d.words, d.articles, d.est_minutes, d.title, d.date],
+      );
+    }
+    return t.id;
+  });
+}
+
 // ---------- leitura ----------
 
 const TRAIL_SELECT = `
-  SELECT t.id, t.title, t.minutes_per_day, t.words_per_minute, t.pace, t.review_every, t.weekly_quiz, t.status, t.created_at::text, t.finished_at::text,
+  SELECT t.id, t.title, t.minutes_per_day, t.words_per_minute, t.pace, t.review_every, t.weekly_quiz, t.status, t.created_at::text, t.finished_at::text, t.preset, t.exam_date::text AS exam_date,
          count(d.id)::int AS total_days,
          count(d.completed_at)::int AS done_days,
          coalesce(sum(d.words), 0)::int AS total_words,
@@ -140,7 +189,7 @@ export async function getTrail(userId: number, id: number) {
 
 export async function getTrailDays(trailId: number) {
   const days = await q<TrailDay>(
-    `SELECT id, day_no, kind, segments, review_of, words, articles, est_minutes, completed_at::text FROM trail_days WHERE trail_id = $1 ORDER BY day_no`,
+    `SELECT id, day_no, kind, segments, review_of, words, articles, est_minutes, completed_at::text, title, target_date::text AS target_date FROM trail_days WHERE trail_id = $1 ORDER BY day_no`,
     [trailId],
   );
   const norms = await q<{ id: number; slug: string; t: string }>(

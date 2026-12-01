@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { getTrail, getTrailDays, getUserStats, type TrailDay } from "@/lib/trilhas";
 import { FRASES_INICIO, pick, todaySeed } from "@/lib/trilhas/frases";
-import { PACES, rangeLabel } from "@/lib/trilhas/plan";
+import { dayKey, PACES, rangeLabel } from "@/lib/trilhas/plan";
+import { daysUntil, getPreset, shortDate } from "@/lib/trilhas/especiais";
 import { Bar } from "@/components/trilhas/celebration";
 import { deleteTrailAction } from "../actions";
 import { ScrollTop } from "@/components/trilhas/scroll-top";
@@ -24,6 +25,9 @@ export default async function TrilhaPage({ params, searchParams }: { params: Pro
   const pct = trail.total_days ? (trail.done_days / trail.total_days) * 100 : 0;
   const totalMin = days.reduce((a, d) => a + d.est_minutes, 0);
   const left = trail.total_days - trail.done_days;
+  const preset = getPreset(trail.preset);
+  const today = dayKey(new Date());
+  const toExam = trail.exam_date ? daysUntil(trail.exam_date, today) : null;
   const milestoneAt = new Map<number, number>();
   for (const m of [25, 50, 75]) {
     const n = Math.ceil((m / 100) * trail.total_days);
@@ -46,13 +50,19 @@ export default async function TrilhaPage({ params, searchParams }: { params: Pro
       <header className="mt-4 rounded-[28px] bg-[var(--navy)] text-white p-5 sm:p-7 relative overflow-hidden">
         <div className="pointer-events-none absolute -bottom-24 -right-10 size-72 rounded-full bg-[var(--gold)] opacity-20 blur-[80px]" aria-hidden />
         <div className="relative">
+          {preset && toExam !== null && (
+            <p className="mb-2 inline-block rounded-full bg-[var(--gold)] text-[#1b1a17] text-xs font-semibold px-3 py-1">
+              {toExam > 0 ? `Prova em ${toExam} ${toExam === 1 ? "dia" : "dias"} · ${shortDate(trail.exam_date!)}` : toExam === 0 ? "Hoje é dia de prova. Boa prova!" : "Prova realizada"}
+            </p>
+          )}
           <p className="text-xs uppercase tracking-wider text-white/60">
-            {trail.minutes_per_day} min/dia · ritmo {PACES[trail.pace]?.label.toLowerCase() ?? trail.pace}
+            {preset ? "trilha especial · " : ""}
+            {preset ? `≈ ${trail.minutes_per_day} min/dia` : `${trail.minutes_per_day} min/dia`} · ritmo {PACES[trail.pace]?.label.toLowerCase() ?? trail.pace}
             {trail.review_every ? ` · revisão a cada ${trail.review_every} dias` : ""}
-            {trail.weekly_quiz ? " · questionário semanal" : ""}
+            {trail.weekly_quiz && !preset ? " · questionário semanal" : ""}
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight">{trail.title}</h1>
-          <p className="mt-1 text-sm text-white/70">{trail.norms}</p>
+          <p className="mt-1 text-sm text-white/70">{preset ? preset.subtitle : trail.norms}</p>
 
           <div className="mt-6 flex items-end justify-between gap-3">
             <p className="text-4xl font-semibold tabular-nums">
@@ -97,7 +107,7 @@ export default async function TrilhaPage({ params, searchParams }: { params: Pro
       <ol className="mt-10 relative">
         <span className="absolute left-[23px] top-2 bottom-2 w-0.5 bg-line" aria-hidden />
         {days.map((d) => (
-          <DayItem key={d.id} d={d} trailId={trail.id} current={d.day_no === trail.next_day} milestone={milestoneAt.get(d.day_no)} />
+          <DayItem key={d.id} d={d} trailId={trail.id} current={d.day_no === trail.next_day} milestone={milestoneAt.get(d.day_no)} today={today} />
         ))}
         <li className="relative flex items-center gap-4 pt-2">
           <span className={`relative z-[1] size-12 shrink-0 rounded-full grid place-items-center text-2xl ${trail.status === "concluida" ? "bg-[var(--gold)]" : "bg-surface-2 grayscale opacity-60"}`}>🏁</span>
@@ -117,7 +127,7 @@ export default async function TrilhaPage({ params, searchParams }: { params: Pro
   );
 }
 
-function DayItem({ d, trailId, current, milestone }: { d: TrailDay; trailId: number; current: boolean; milestone?: number }) {
+function DayItem({ d, trailId, current, milestone, today }: { d: TrailDay; trailId: number; current: boolean; milestone?: number; today: string }) {
   const done = !!d.completed_at;
   const review = d.kind === "revisao";
   const quiz = d.kind === "questionario";
@@ -152,13 +162,18 @@ function DayItem({ d, trailId, current, milestone }: { d: TrailDay; trailId: num
             <span className="flex items-center justify-between gap-3">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted">
                 Dia {d.day_no}
+                {d.target_date ? ` · ${shortDate(d.target_date)}` : ""}
                 {review ? " · revisão" : quiz ? " · questionário" : ""}
+                {d.target_date === today && !done ? <span className="ml-2 normal-case tracking-normal text-[var(--warn)]">hoje</span> : null}
                 {current ? <span className="ml-2 normal-case tracking-normal text-accent">← você está aqui</span> : null}
               </span>
               <span className="text-xs text-muted tabular-nums shrink-0">≈ {d.est_minutes} min</span>
             </span>
-            <span className="mt-1 block text-sm leading-snug">
-              {quiz
+            {d.title && <span className="mt-1 block font-medium leading-snug">{d.title}</span>}
+            <span className={`mt-1 block leading-snug ${d.title ? "text-xs text-ink-2" : "text-sm"}`}>
+              {d.title && (quiz || review)
+                ? `Dias ${d.review_of[0]} a ${d.review_of[d.review_of.length - 1]}`
+                : quiz
                 ? `Questionário da semana: 10 questões dos dias ${d.review_of[0]} a ${d.review_of[d.review_of.length - 1]}`
                 : review
                 ? `Revisão dos dias ${d.review_of[0]} a ${d.review_of[d.review_of.length - 1]}`

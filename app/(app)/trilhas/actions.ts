@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { completeDay, createTrail, deleteTrail, submitQuiz, uncompleteDay, type Celebration } from "@/lib/trilhas";
+import { completeDay, createPresetTrail, createTrail, deleteTrail, findPresetTrail, submitQuiz, uncompleteDay, type Celebration } from "@/lib/trilhas";
 import { PACES, type Pace } from "@/lib/trilhas/plan";
 
 export type TrailFormState = { error?: string };
@@ -75,4 +75,14 @@ export async function submitQuizAction(trailId: number, dayNo: number, answers: 
     console.error(e);
     return null;
   }
+}
+
+export async function startPresetTrailAction(form: FormData) {
+  const me = await requireUser();
+  const slug = String(form.get("preset") ?? "");
+  const existing = await findPresetTrail(me.id, slug);
+  if (existing) redirect(`/trilhas/${existing.id}`);
+  const id = await createPresetTrail(me.id, slug);
+  revalidatePath("/trilhas");
+  redirect(`/trilhas/${id}?nova=1`);
 }
