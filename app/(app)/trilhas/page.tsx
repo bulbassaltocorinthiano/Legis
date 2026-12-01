@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { BADGES, getTrails, getUserStats } from "@/lib/trilhas";
 import { FRASES_INICIO, FRASES_RETOMADA, pick, todaySeed } from "@/lib/trilhas/frases";
 import { Bar } from "@/components/trilhas/celebration";
+import { PresetCards } from "@/components/trilhas/preset-card";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Trilhas de leitura" };
@@ -14,6 +15,8 @@ export default async function TrilhasPage() {
   const [trails, stats] = await Promise.all([getTrails(me.id), getUserStats(me.id)]);
   const active = trails.filter((t) => t.status === "ativa");
   const done = trails.filter((t) => t.status === "concluida");
+  const started = new Map<string, number>();
+  for (const t of [...trails].reverse()) if (t.preset) started.set(t.preset, t.id);
   const phrase = stats.days > 0 && stats.streak === 0 ? pick(FRASES_RETOMADA, todaySeed()) : pick(FRASES_INICIO, todaySeed());
   const hours = Math.floor(stats.minutes / 60);
 
@@ -43,6 +46,8 @@ export default async function TrilhasPage() {
           </div>
         </div>
       </section>
+
+      <PresetCards started={started} />
 
       {trails.length === 0 ? (
         <div className="mt-8 rounded-3xl border border-dashed border-line bg-surface p-8 sm:p-10 text-center">

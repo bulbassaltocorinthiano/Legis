@@ -39,6 +39,9 @@ LEI 12813/2013 | | Conflito de interesses no Executivo federal
 LEI 12527/2011 | LAI | Acesso à informação
 DEC 7724/2012 | | Regulamenta a Lei de Acesso à Informação
 LEI 13460/2017 | | Direitos dos usuários de serviços públicos
+DEC 9492/2018 | | Regulamenta a Lei 13.460/2017 e o Sistema de Ouvidoria do Executivo federal
+DEC 10153/2019 | | Proteção da identidade do denunciante no Executivo federal
+LEI 14540/2023 | | Programa de prevenção e enfrentamento do assédio sexual e da discriminação na administração pública
 LEI 14129/2021 | | Governo Digital
 LEI 14133/2021 | Nova Lei de Licitações | Licitações e contratos administrativos
 DEC 11246/2022 | | Agentes de contratação, gestores e fiscais de contratos
@@ -79,6 +82,10 @@ LC 210/2024 | | Proposição e execução de emendas parlamentares
 LC 212/2025 | | Programa de Pleno Pagamento de Dívidas dos Estados
 LEI 10028/2000 | | Crimes contra as finanças públicas
 LEI 10180/2001 | | Sistemas federais de planejamento, orçamento, contabilidade e controle interno
+DEC 3591/2000 | | Sistema de Controle Interno do Poder Executivo federal
+DEC 5480/2005 | | Sistema de Correição do Poder Executivo federal
+DEC 11529/2023 | | Sistema de Integridade, Transparência e Acesso à Informação da Administração Pública federal
+DEC 6029/2007 | | Sistema de Gestão da Ética do Poder Executivo federal
 LEI 8443/1992 | LOTCU | Lei Orgânica do TCU
 RES-TCU 246/2011 | RITCU | Regimento Interno do TCU
 RES-SF 40/2001 | | Dívida pública consolidada de estados e municípios
